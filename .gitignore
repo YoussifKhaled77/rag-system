@@ -7,3 +7,5 @@ chroma_db/
 qa_log.jsonl
 Session_05_Task.pdf
 Docs/*.pdf
+user_documents/
+streamlit_chroma_db/

@@ -5,6 +5,10 @@ text files placed in `Docs/`. It uses local HuggingFace embeddings and a
 persistent Chroma index; Groq is used only to generate chat responses. No
 OpenAI API or hosted vector database is used.
 
+The project also includes a Streamlit chat interface with a local document
+uploader. The uploaded files and web-app index are kept separate from the
+public repository and from the command-line app's index.
+
 The original course PDFs and source-paper PDFs are intentionally not included
 in this public repository. Add documents you have permission to use to `Docs/`;
 PDFs in that folder are excluded by `.gitignore`.
@@ -34,7 +38,26 @@ Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope Process
 .\.venv\Scripts\Activate.ps1
 ```
 
-## Run
+## Run the Streamlit app
+
+Launch the chat-style interface:
+
+```powershell
+python -m streamlit run src/streamlit_app.py
+```
+
+In the sidebar, upload PDF, Markdown, or TXT files, save them, and choose
+**Build / refresh knowledge base**. The first indexing run downloads the local
+embedding model if needed; later questions reuse the local index. Ask questions
+in the chat box, expand retrieved passages to inspect the evidence, or clear the
+chat from the sidebar.
+
+Uploads are stored under `user_documents/`, and the web app has its own
+persistent `streamlit_chroma_db/` index. Both paths are ignored by Git. The web
+app's index is independent of the command-line `chroma_db/` index, so uploads
+made in the UI do not change the CLI corpus.
+
+## Run the command-line app
 
 Rebuild the local vector index from all supported files in `Docs/`:
 
@@ -83,6 +106,9 @@ body; credentials are never written to the log.
   retrieved results are removed.
 - `src/main.py` provides the terminal loop; `src/qa_log.py` writes append-only
   JSON Lines.
+- `src/streamlit_app.py` provides a chat-style interface, local file uploads,
+  index status, and retrieved-passage inspection. `src/uploads.py` validates
+  extensions and stores uploads safely by basename.
 
 ## Tests
 
@@ -96,11 +122,12 @@ Tests use deterministic local test embeddings and a mocked chat model, so
 automated verification does not require sending documents to Groq or sharing an
 API key. They check 1-based PDF page metadata, chunk metadata, top-four
 retrieval, multi-chunk citations, answer abstention, index reuse/rebuild, and
-JSONL appends.
+JSONL appends. Upload tests verify safe filename handling, extension checks,
+duplicate uploads, and replacing changed files.
 
 ### Verification performed for this submission
 
-- `python -m pytest -q`: 6 tests passed.
+- `python -m pytest -q`: 8 tests passed.
 - Built and rebuilt the real local index from the four provided PDFs; it
   contains 134 chunks and normal loading reuses those chunks.
 - Ran four question paths (factual, multi-document, synthesis, and not found)
@@ -115,8 +142,10 @@ JSONL appends.
 
 ```text
 Docs/                 Place your own supported local documents here
-chroma_db/            Generated persistent local vector index
-src/                  Loaders, ingestion, RAG chain, CLI, and QA logger
+chroma_db/            CLI persistent local vector index
+user_documents/       Streamlit uploads (local and Git-ignored)
+streamlit_chroma_db/  Streamlit persistent vector index (Git-ignored)
+src/                  Loaders, ingestion, RAG chain, CLI, Streamlit app, and QA logger
 tests/                Focused local tests
 qa_log.jsonl          Generated question/answer history
 research_answers.md   Written answers to the four research questions

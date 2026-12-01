@@ -223,6 +223,15 @@ def test_index_reuse_rebuild_and_append_only_qa_log(tmp_path: Path) -> None:
     assert any("rebuilt index" in text for text in stored_text)
     assert all("useful context" not in text for text in stored_text)
 
+    web_store = create_or_load_vector_store(
+        corpus,
+        index_path,
+        embeddings,
+        collection_name="streamlit_rag",
+    )
+    assert len(web_store.get(include=[]).get("ids", [])) == 1
+    assert len(rebuilt_store.get(include=[]).get("ids", [])) == 1
+
     log_path = tmp_path / "qa_log.jsonl"
     evidence = [
         Document(

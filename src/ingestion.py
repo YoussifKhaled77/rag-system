@@ -17,6 +17,7 @@ from src.loaders import load_documents
 
 logger = logging.getLogger(__name__)
 COLLECTION_NAME = "session_05_rag"
+SAFE_INDEX_DIRECTORY_NAMES = {"chroma_db", "streamlit_chroma_db"}
 CHUNK_SIZE_CHARS = 2800
 CHUNK_OVERLAP_CHARS = 350
 
@@ -47,7 +48,7 @@ def _chunk_ids(chunks: list[Document]) -> list[str]:
 def _remove_index_directory(persist_directory: Path) -> None:
     """Remove only the specifically named Chroma directory for a full rebuild."""
     target = persist_directory.resolve()
-    if target.name != "chroma_db" or target == target.parent:
+    if target.name not in SAFE_INDEX_DIRECTORY_NAMES or target == target.parent:
         raise ValueError(
             f"Refusing to remove unexpected Chroma path: {persist_directory}"
         )
@@ -55,9 +56,13 @@ def _remove_index_directory(persist_directory: Path) -> None:
         shutil.rmtree(target)
 
 
-def _new_vector_store(persist_directory: Path, embeddings: Embeddings) -> Chroma:
+def _new_vector_store(
+    persist_directory: Path,
+    embeddings: Embeddings,
+    collection_name: str,
+) -> Chroma:
     return Chroma(
-        collection_name=COLLECTION_NAME,
+        collection_name=collection_name,
         persist_directory=str(persist_directory),
         embedding_function=embeddings,
         client_settings=Settings(anonymized_telemetry=False),
@@ -77,13 +82,16 @@ def create_or_load_vector_store(
     embeddings: Embeddings,
     *,
     rebuild: bool = False,
+    collection_name: str = COLLECTION_NAME,
 ) -> Chroma:
     """Open an existing Chroma index, or create it from the document folder."""
     persist_directory = Path(persist_directory)
     if rebuild:
         chunks = _load_chunks(documents_folder)
         try:
-            existing_store = _new_vector_store(persist_directory, embeddings)
+            existing_store = _new_vector_store(
+                persist_directory, embeddings, collection_name
+            )
             existing_store.delete_collection()
         except (
             ChromaError,
@@ -93,13 +101,13 @@ def create_or_load_vector_store(
             ValueError,
         ):
             _remove_index_directory(persist_directory)
-        vector_store = _new_vector_store(persist_directory, embeddings)
+        vector_store = _new_vector_store(persist_directory, embeddings, collection_name)
         vector_store.add_documents(chunks, ids=_chunk_ids(chunks))
         logger.info("Rebuilt the index with %d chunks in %s.", len(chunks), persist_directory)
         return vector_store
 
     try:
-        vector_store = _new_vector_store(persist_directory, embeddings)
+        vector_store = _new_vector_store(persist_directory, embeddings, collection_name)
         current_ids = vector_store.get(include=[]).get("ids", [])
     except (
         ChromaError,
